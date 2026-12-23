@@ -197,6 +197,13 @@
       if (!App.renderer) {
         App.renderer = new MapRender.MapRenderer($('map'));
         window.addEventListener('resize', resize);
+        // 转屏：浏览器给的 innerHeight 会晚一两帧才稳定，延后再量一次
+        window.addEventListener('orientationchange', function () {
+          setTimeout(resize, 250); setTimeout(resize, 700);
+        });
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', resize);
+        }
       }
       App.renderer.setGrid(grid);
       // 水深色标上限：小域 50 m（老设定），扩大域按最大水深放大，否则外海一片深蓝
@@ -1258,11 +1265,39 @@
     if (App.selectedBnd >= 0) buildEditRows();
   }
 
+  /** 紧凑模式（手机 / 窄窗 / 矮横屏）：与 CSS 里的断点保持一致 */
+  function isCompact() {
+    return window.matchMedia
+      ? window.matchMedia('(max-width:1023px), (max-height:599px)').matches
+      : (window.innerWidth <= 1023 || window.innerHeight <= 599);
+  }
+  /** 矮横屏：右侧面板是底部抽屉（默认收起） */
+  function isDrawer() {
+    return window.matchMedia
+      ? window.matchMedia('(orientation:landscape) and (max-height:599px)').matches
+      : (window.innerWidth > window.innerHeight && window.innerHeight <= 599);
+  }
+
   function resize() {
     if (!App.renderer) return;
     var wrap = $('mapwrap');
-    var avail = Math.max(320, wrap.clientWidth - 24);
-    App.renderer.resize(avail);
+    // 内边距按实际样式取（桌面 12+12=24，窄屏 8+8=16）
+    var st = window.getComputedStyle(wrap);
+    var padX = (parseFloat(st.paddingLeft) || 0) + (parseFloat(st.paddingRight) || 0);
+    var avail = Math.max(160, wrap.clientWidth - padX);
+    // 窄屏才限高：保证「主图 + 时间轴」留在视口里；桌面传 0 → 行为与改动前一致
+    var maxH = 0;
+    if (isCompact()) {
+      var chrome = 0, hd = document.querySelector('header');
+      if (hd) chrome += hd.offsetHeight;
+      var tl = $('timeline'); if (tl) chrome += tl.offsetHeight + 12;
+      var lg = $('legend'); if (lg && lg.offsetHeight) chrome += 28;
+      var ft = document.querySelector('footer');
+      if (ft && ft.offsetHeight) chrome += ft.offsetHeight;
+      chrome += 40;                       // 卡片上下内边距 + 外边距余量
+      maxH = Math.max(120, window.innerHeight - chrome);
+    }
+    App.renderer.resize(avail, { maxH: maxH });
     fitSideCanvases();
     App.lastChartDraw = 0;
   }
@@ -1270,6 +1305,14 @@
   /** 右侧面板里的 canvas 按剩余高度自适应，把空间填满 */
   function fitSideCanvases() {
     var i, el, st, other;
+    // 窄屏：面板是自动高度（堆叠 / 抽屉），"剩余高度"没有意义 → 给固定高度，
+    // 否则 pane.clientHeight 与 tsHeight 互相依赖会一路缩到最小值 170
+    if (isCompact()) {
+      App.tsHeight = 190;
+      var p0 = $('tabCotidal');
+      App.cotSize = { w: Math.max(200, (p0 && p0.clientWidth ? p0.clientWidth : 320) - 24), h: 230 };
+      return;
+    }
     var pane = $('tabStation'), cv = $('tsChart');
     if (pane && cv && !pane.hidden && pane.clientHeight > 0) {
       other = 0;
@@ -2371,8 +2414,43 @@
       };
     });
 
+    // ---- 窄屏「面板」开合：竖屏=收起/展开（body.side-collapsed），横屏=底部抽屉（body.side-open）----
+    if ($('btnSide')) {
+      var syncSideBtn = function () {
+        var open = isDrawer() ? document.body.classList.contains('side-open')
+                              : !document.body.classList.contains('side-collapsed');
+        $('btnSide').classList.toggle('on', open);
+        $('btnSide').textContent = open ? '📋 面板 ▾' : '📋 面板 ▴';
+      };
+      $('btnSide').onclick = function () {
+        if (isDrawer()) document.body.classList.toggle('side-open');
+        else document.body.classList.toggle('side-collapsed');
+        syncSideBtn();
+        resize();
+      };
+      App.syncSideBtn = syncSideBtn;
+      syncSideBtn();
+    }
+
     var cv = $('map');
-    cv.addEventListener('click', onMapClick);
+    // 触摸：轻点 = 选站（与鼠标 click 同一入口），拖动 = 让页面滚动，不误触选站
+    var mapTapAt = 0, tStart = null, tMoved = false;
+    var mapTap = function (e) { mapTapAt = Date.now(); onMapClick(e); };
+    cv.addEventListener('click', mapTap);
+    cv.addEventListener('touchstart', function (e) {
+      var t = e.touches && e.touches[0]; if (!t) return;
+      tStart = [t.clientX, t.clientY]; tMoved = false;
+    }, { passive: true });
+    cv.addEventListener('touchmove', function (e) {
+      var t = e.touches && e.touches[0]; if (!t || !tStart) return;
+      if (Math.abs(t.clientX - tStart[0]) + Math.abs(t.clientY - tStart[1]) > 12) tMoved = true;
+    }, { passive: true });
+    cv.addEventListener('touchend', function (e) {
+      if (tMoved) return;                                  // 拖动 → 当滚动，不选站
+      if (Date.now() - mapTapAt < 600) return;              // 浏览器已合成 click，避免重复处理
+      var t = e.changedTouches && e.changedTouches[0]; if (!t) return;
+      mapTap({ clientX: t.clientX, clientY: t.clientY });
+    }, { passive: true });
     cv.addEventListener('mousemove', function (e) {
       var wrap = $('mapwrap');
       var hit = hitFromEvent(e);

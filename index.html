@@ -208,6 +208,79 @@
   table.dtable th:first-child, table.dtable td:first-child { text-align:left; }
   table.dtable thead th { position:sticky; top:0; background:#fff; }
   #delftBody { max-height:220px; overflow:auto; }
+
+  /* ==========================================================================
+   * 窄屏 / 移动端适配 —— 只改布局与尺寸，不动求解器、不动数据
+   *
+   * 断点：
+   *   桌面（宽 >=1024 且 高 >=600）：以下规则都不生效，布局与改动前完全一致
+   *   紧凑（宽 <=1023 或 高 <=599）：
+   *       竖屏（宽 <768，或高度 > 宽度）→ 侧栏堆到主图下方，整页纵向滚动
+   *       横屏·矮（orientation:landscape 且 高 <600）→ 侧栏变底部抽屉，默认收起
+   *   侧栏开合由 <button id="btnSide"> 切换 body 上的 side-open / side-collapsed
+   * ========================================================================== */
+  #btnSide{display:none}
+
+  @media (max-width:1023px), (max-height:599px){
+    body{overflow-x:hidden}
+    header{padding:8px 10px;gap:8px}
+    header h1{font-size:14px;white-space:normal}
+    header h1 small{display:none}
+    .toolbar{gap:6px}
+    .toolbar button{min-height:34px;padding:6px 10px;font-size:12.5px}
+    .toolbar label{min-height:34px;font-size:12px;gap:4px}
+    .toolbar select{min-height:34px;padding:5px 6px;font-size:12px;max-width:64vw}
+    .seg button{min-height:34px;padding:5px 9px;font-size:12px}
+    #btnSide{display:inline-block}
+
+    main{flex-direction:column;padding:8px;gap:8px}
+    #mapwrap{padding:8px}
+    aside#side{width:auto;flex:0 0 auto;gap:8px}
+    .card{padding:10px}
+    #editPanel{left:8px;right:8px;width:auto;top:8px;max-height:74%;overflow:auto}
+    #err{left:8px;right:8px;bottom:8px;max-width:none}
+    #timeline{flex-wrap:wrap;row-gap:6px}
+    #tlRange{min-width:120px}
+    #legend{flex-wrap:wrap;row-gap:4px}
+    /* 触摸：让页面还能正常滚动，别把滚动抢走（拖动=滚页面，轻点=选站） */
+    #map{touch-action:manipulation}
+  }
+
+  /* 手机（宽度 < 600）：顶栏改成"单行 + 横向滑动"
+     —— 19 个控件在 375px 上折行会占掉 400px，主图就没地方了 */
+  @media (max-width:599px){
+    .toolbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+             -webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-bottom:3px}
+    .toolbar > *{flex:0 0 auto}
+  }
+
+  /* 竖屏堆叠：默认展开，点「面板」收起 */
+  @media (max-width:1023px), (max-height:599px){
+    body.side-collapsed aside#side{display:none}
+  }
+
+  /* 横屏且矮（手机横屏）：侧栏 = 底部抽屉，默认收起 */
+  @media (orientation:landscape) and (max-height:599px){
+    header h1{display:none}
+    /* 矮横屏同样用单行横滑条：竖着堆 4 行会把主图挤没 */
+    .toolbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+             -webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-bottom:3px}
+    .toolbar > *{flex:0 0 auto}
+    footer{display:none}
+    #colorbar{display:none}          /* 简化图例：只留一行文字说明 */
+    #basemapNote{display:none}
+    #legend{margin-top:6px}
+    aside#side{
+      position:fixed;left:0;right:0;bottom:0;z-index:70;
+      width:auto;max-height:72vh;overflow:auto;-webkit-overflow-scrolling:touch;
+      padding:10px 10px 14px;background:var(--card);
+      border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;
+      box-shadow:0 -6px 24px rgba(20,50,90,.22);
+      transform:translateY(102%);transition:transform .22s ease;
+    }
+    body.side-open aside#side{transform:translateY(0)}
+    body.side-collapsed aside#side{display:flex}   /* 抽屉模式下不用 display 收合 */
+  }
 </style>
 </head>
 <body>
@@ -265,6 +338,7 @@
       <button id="btnWindParam" title="参数化台风风场：直接填 Center 气压 Pc / 最大风速 Vmax / 最大风速半径 Rmax / 形状参数 B + 眼位 + 移动，用 Holland(1980) 现场算出 spiderweb 并加载（不需要 tytrack 文件）">🌀 参数化风场</button>
       <button id="btnWindArrow" title="在主图海域湿格上叠加风场矢量箭头（每 5 格一个，只用于目视检查，不改任何计算）">🌬 显示风场箭头</button>
       <button id="btnEdit">✎ 编辑分潮值</button>
+      <button id="btnSide" title="窄屏下开合右侧面板（手机竖屏=收起/展开，手机横屏=从底部拉起抽屉）">📋 面板 ▴</button>
       <button id="btnPrinciple" title="模型原理、与开源 Delft3D 的对比、后续优先级">? 原理</button>
       <button id="btnHelp" title="查看使用说明">? 帮助</button>
     </div>

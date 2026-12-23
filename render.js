@@ -341,14 +341,26 @@
    * 时画布还是原来那块，只是框里的地理范围变了 —— 不然扩大域一进来就会把周围挤掉。
    * 绘制时用 sx/sy（每格占多少像素）把离屏位图缩放到这块固定画布上。
    */
-  MapRenderer.prototype.resize = function (cssWidth) {
+  MapRenderer.prototype.resize = function (cssWidth, opt) {
     var g = this.grid;
     if (!g) return;
     var REFX = 200, REFY = 124;                     // 参考网格（小域 0.01°）
     var maxCs = Math.floor(cssWidth / REFX);
-    var cs = Math.max(5, Math.min(24, maxCs));
-    this.cs = cs;                                    // 只用于画布尺寸，不代表当前网格格宽
-    var w = REFX * cs, h = REFY * cs;
+    var cs, w, h;
+    if (maxCs >= 5) {
+      // 容器够宽（桌面）：保持原来的"整数格宽 5..24"，与改动前完全一致
+      cs = Math.min(24, maxCs);
+      this.cs = cs;                                  // 只用于画布尺寸，不代表当前网格格宽
+      w = REFX * cs; h = REFY * cs;
+    } else {
+      // 容器太窄（手机 / 窄窗）：原来的 min=5 会让画布固定 1000px 宽、撑破布局
+      // → 改成按容器宽度连续缩放；opt.maxH 给了就再按高度压一下（保证时间轴留在视口内）
+      var wid = Math.max(160, Math.floor(cssWidth));
+      if (opt && opt.maxH) wid = Math.min(wid, Math.max(160, Math.floor(opt.maxH * REFX / REFY)));
+      w = wid; h = Math.round(wid * REFY / REFX);
+      cs = w / REFX;
+      this.cs = cs;
+    }
     this.dpr = Math.min(2, global.devicePixelRatio || 1);
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
