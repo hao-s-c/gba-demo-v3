@@ -1,0 +1,11 @@
+{
+ "source": "ESRI World Imagery 静态瓦片拼接（zoom=8），仅取一次存本地",
+ "file": "land_satellite.jpg",
+ "lon_w": 110.05,
+ "lon_e": 120.45,
+ "lat_s": 18.62,
+ "lat_n": 25.65,
+ "width_px": 1893,
+ "height_px": 1383,
+ "note": "页面按网格格点自己的经纬度范围从这张图取样（只对陆地掩膜格点画），这张图的经纬度范围就是本文件的 lon_w/lon_e/lat_s/lat_n。"
+}

@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大湾区天文潮实时演算 Demo</title>
+<style>
+  :root{
+    --bg:#eef3f8; --card:#ffffff; --line:#d7e2ec; --ink:#16283a; --ink2:#5a6b7d;
+    --accent:#0b62c4; --accent2:#0b3d91; --red:#e03c31;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif;font-size:14px}
+  button{font-family:inherit;font-size:13px;cursor:pointer}
+  #app{display:flex;flex-direction:column;min-height:100vh}
+
+  /* ---------- 顶栏 ---------- */
+  header{background:linear-gradient(90deg,#0b3d91,#1565c0);color:#fff;padding:9px 16px;
+    display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.5px;white-space:nowrap}
+  header h1 small{font-weight:400;opacity:.75;font-size:11px;margin-left:6px}
+  .toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .toolbar button{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.3);
+    border-radius:6px;padding:5px 11px;transition:.15s}
+  .toolbar button:hover{background:rgba(255,255,255,.3)}
+  .toolbar button.on{background:#ffd400;color:#333;border-color:#ffd400;font-weight:600}
+  .toolbar label{display:flex;align-items:center;gap:5px;font-size:12px;opacity:.95}
+  .toolbar select{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.3);
+    border-radius:6px;padding:5px 8px;font-family:inherit;font-size:12px}
+  .toolbar select option{color:#16283a}
+  .seg{display:flex;border:1px solid rgba(255,255,255,.3);border-radius:6px;overflow:hidden}
+  .seg button{border:0;border-radius:0;background:transparent;padding:5px 11px;border-right:1px solid rgba(255,255,255,.22)}
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:#ffd400;color:#333;font-weight:600}
+
+  /* ---------- 主体 ---------- */
+  main{display:flex;gap:12px;padding:12px;align-items:stretch;flex:1;min-height:0}
+  #mapwrap{flex:1 1 0;min-width:0;background:var(--card);border:1px solid var(--line);
+    border-radius:10px;padding:12px;position:relative;box-shadow:0 2px 10px rgba(20,50,90,.06)}
+  /* 画布底色 = "模型域外（无网格）" 的颜色：现在是白色（原先是深海军蓝，看着像"外海全黑"） */
+  #map{display:block;border-radius:6px;background:#ffffff;cursor:crosshair;margin:0 auto}
+  #mapwrap.edit #map{cursor:pointer}
+  #mapwrap.edit{border-color:var(--red);box-shadow:0 0 0 2px rgba(224,60,49,.18)}
+  #legend{margin-top:8px;display:flex;align-items:center;gap:10px}
+  #legendLabel{font-size:12px;color:var(--ink2)}
+  #windLegend{align-items:center;gap:8px;margin-left:6px;padding-left:10px;border-left:1px solid var(--line)}
+  #windLegendCv{border-radius:6px}
+  #windLegendLabel{font-size:11px;color:var(--ink2);max-width:210px;line-height:1.4}
+  .warnline{font-size:10.5px;color:#a32;background:#fff0f0;border:1px solid #f3b0ab;
+    border-radius:6px;padding:4px 7px;margin:3px 0;line-height:1.45}
+  #mapHint{margin-top:8px;background:rgba(224,60,49,.92);color:#fff;padding:5px 10px;
+    border-radius:6px;font-size:12px;display:none;line-height:1.45}
+  #mapwrap.edit #mapHint{display:block}
+
+  aside#side{width:420px;flex:0 0 420px;display:flex;flex-direction:column;gap:12px;min-height:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;
+    box-shadow:0 2px 10px rgba(20,50,90,.06)}
+  .card h3{margin:0 0 8px;font-size:13px;color:var(--accent2);display:flex;align-items:center;gap:6px}
+  .kv{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2);padding:2px 0}
+  .kv b{color:var(--ink);font-weight:600;font-family:Consolas,monospace}
+  .btnrow{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .btnrow button{flex:1;min-width:78px;background:#f2f7fc;border:1px solid var(--line);border-radius:6px;
+    padding:6px 4px;color:var(--accent2)}
+  .btnrow button:hover{background:#e5effa}
+  .btnrow button:disabled{opacity:.45;cursor:not-allowed}
+  .btnrow button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btnrow button.primary:hover{background:#0a56ad}
+
+  /* ---------- 编辑面板 ---------- */
+  #editPanel{position:absolute;right:12px;top:12px;width:300px;background:#fff;border:1px solid var(--line);
+    border-radius:10px;padding:12px;box-shadow:0 6px 24px rgba(20,50,90,.18);display:none;z-index:20}
+  #editPanel.show{display:block}
+  #editPanel h3{margin:0 0 4px;font-size:13px;color:var(--red)}
+  #editPanel .sub{font-size:11px;color:var(--ink2);margin-bottom:8px;font-family:Consolas,monospace}
+  .constRow{border-top:1px dashed var(--line);padding:6px 0;display:grid;
+    grid-template-columns:44px 1fr 62px;gap:6px;align-items:center}
+  .constRow .cn{font-weight:700;font-family:Consolas,monospace;font-size:13px}
+  .constRow input[type=range]{width:100%}
+  .constRow input[type=number]{width:62px;font-family:Consolas,monospace;font-size:12px;
+    border:1px solid var(--line);border-radius:4px;padding:2px 3px}
+  .constRow .lbl{font-size:10px;color:var(--ink2)}
+  .liveBar{font-size:11px;color:var(--ink2);margin-top:6px;font-family:Consolas,monospace;
+    background:#f7fafd;border-radius:5px;padding:5px 7px}
+
+  /* ---------- 模态：四分潮拆解 ---------- */
+  #modal{position:fixed;inset:0;background:rgba(12,30,52,.55);display:none;
+    align-items:center;justify-content:center;z-index:50}
+  #modal.show{display:flex}
+  #modalBox{background:#fff;border-radius:12px;padding:14px;box-shadow:0 12px 48px rgba(0,0,0,.3)}
+  #modalBox h2{margin:0 0 2px;font-size:15px;color:var(--accent2)}
+  #modalBox .sub{font-size:12px;color:var(--ink2);margin-bottom:8px}
+  #modalFoot{display:flex;gap:8px;margin-top:8px;align-items:center}
+  #modalFoot button{background:#f2f7fc;border:1px solid var(--line);border-radius:6px;padding:6px 12px;color:var(--accent2)}
+  #modalFoot button:hover{background:#e5effa}
+  #modalFoot .note{font-size:11px;color:var(--ink2);flex:1;line-height:1.4}
+
+  /* ---------- 底栏 ---------- */
+  footer{background:#0f2033;color:#a8c0d8;padding:7px 16px;font-size:12px;
+    display:flex;gap:20px;flex-wrap:wrap;font-family:Consolas,monospace}
+  footer b{color:#fff;font-weight:600}
+
+  /* ---------- 时间轴 ---------- */
+  #timeline{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--ink2)}
+  #timeline .tl-title{white-space:nowrap;font-weight:600;color:var(--ink)}
+  #tlRange{flex:1 1 120px;min-width:80px;accent-color:#0b62c4;cursor:pointer}
+  #tlInfo{font-family:Consolas,monospace;font-size:11px;white-space:nowrap;color:var(--ink)}
+  #timeline button{background:#f2f7fc;border:1px solid var(--line);border-radius:6px;
+    padding:4px 9px;color:var(--accent2);font-size:12px;white-space:nowrap}
+  #timeline button:hover:not(:disabled){background:#e5effa}
+  #timeline button:disabled{opacity:.4;cursor:not-allowed}
+
+  /* ---------- 右侧标签页 ---------- */
+  .card-fill{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+  .tabs{display:flex;border-bottom:1px solid var(--line);margin:0 0 8px}
+  .tab{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:6px 0;
+    font-size:12px;color:var(--ink2)}
+  .tab:hover{color:var(--accent)}
+  .tab.on{color:var(--accent2);border-bottom-color:var(--accent);font-weight:600}
+  .tabPane{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+  .tabPane[hidden]{display:none}
+  #cotTabs{display:flex;gap:6px;margin-bottom:8px}
+  #cotTabs button{flex:1;background:#f2f7fc;border:1px solid var(--line);border-radius:6px;
+    padding:4px 0;color:var(--accent2);font-size:12px;font-weight:700}
+  #cotTabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  #cotInfo{font-size:11px;color:var(--ink2);line-height:1.5;margin-top:6px}
+  #cotTable{margin-top:6px}
+  #cotTable table{width:100%;border-collapse:collapse;font-size:11px;color:var(--ink2)}
+  #cotTable td{padding:4px 5px;border-bottom:1px solid var(--line);font-family:Consolas,monospace}
+  #cotTable tr.on{background:#eaf3fd;color:var(--ink)}
+  #cotTable td:first-child{font-weight:700;font-family:inherit}
+  #cotMinis{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  .cotMini{position:relative;line-height:0}
+  .cotMini canvas{border-radius:4px;background:#f7fafd}
+  .cotMini span{position:absolute;left:4px;top:2px;font-size:10px;font-weight:700;color:#1f2a3a;
+    background:rgba(255,255,255,.72);padding:0 3px;border-radius:3px;line-height:14px}
+  #cotChart{display:block;border-radius:4px;background:#f7fafd}
+
+  button.mini{background:#f2f7fc;border:1px solid var(--line);border-radius:5px;
+    padding:2px 7px;font-size:11px;color:var(--accent2)}
+  button.mini:hover{background:#e5effa}
+  input[type=datetime-local]{font-family:inherit;font-size:11px;border:1px solid var(--line);
+    border-radius:5px;padding:2px 4px;color:var(--ink);background:#fff}
+
+  /* ---------- 帮助 / 原理面板（两套弹窗共用同一批排版规则） ---------- */
+  #helpModal,#prinModal,#windParamModal{position:fixed;inset:0;background:rgba(12,30,52,.55);display:none;
+    align-items:center;justify-content:center;z-index:60}
+  #helpModal.show,#prinModal.show,#windParamModal.show{display:flex}
+  #helpBox,#prinBox,#windParamBox{background:#fff;border-radius:12px;width:min(920px,92vw);max-height:88vh;
+    display:flex;flex-direction:column;box-shadow:0 12px 48px rgba(0,0,0,.3);overflow:hidden}
+  #windParamBox{width:min(560px,94vw)}
+  #windParamHead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  #windParamHead h2{margin:0;font-size:15px;color:var(--accent2);flex:1}
+  #windParamHead button{background:#f2f7fc;border:1px solid var(--line);border-radius:6px;padding:5px 14px;color:var(--ink)}
+  #windParamBody{padding:14px 16px;overflow:auto;font-size:12.5px;color:var(--ink)}
+  #windParamBody .wpRow{display:flex;align-items:center;gap:8px;margin:6px 0}
+  #windParamBody .wpRow label{flex:0 0 128px;color:var(--ink2);font-size:12px}
+  #windParamBody input{flex:1;font-family:inherit;font-size:12px;border:1px solid var(--line);
+    border-radius:5px;padding:4px 6px;color:var(--ink);background:#fff}
+  #windParamBody .wp2{display:flex;gap:8px;flex:1}
+  #windParamBody .wp2 input{min-width:0}
+  #helpHead,#prinHead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  #helpHead h2,#prinHead h2{margin:0;font-size:15px;color:var(--accent2);flex:1}
+  #helpHead button,#prinHead button{background:#f2f7fc;border:1px solid var(--line);border-radius:6px;
+    padding:5px 14px;color:var(--accent2)}
+  #helpHead button:hover,#prinHead button:hover{background:#e5effa}
+  #helpBody,#prinBody{overflow:auto;padding:4px 22px 26px;font-size:13px;line-height:1.75;color:var(--ink)}
+  /* 原理面板里的内联 SVG 示意图 */
+  #prinBody figure{margin:10px 0 4px;padding:0}
+  #prinBody figcaption{font-size:11.5px;color:var(--ink2);line-height:1.5;margin:2px 0 14px}
+  #prinBody svg.prinsvg{width:100%;height:auto;display:block;border:1px solid var(--line);
+    border-radius:8px;background:#fbfdff}
+  #prinBody svg.prinsvg text.sax{font:11px Consolas,monospace;fill:#4a5a6a}
+  #helpBody h1,#prinBody h1{font-size:19px;color:var(--accent2);margin:22px 0 10px;
+    border-bottom:2px solid var(--line);padding-bottom:6px}
+  #helpBody h1:first-child,#prinBody h1:first-child{margin-top:14px}
+  #helpBody h2,#prinBody h2{font-size:16px;color:var(--accent2);margin:22px 0 8px}
+  #helpBody h3,#prinBody h3{font-size:14px;color:var(--accent);margin:18px 0 6px}
+  #helpBody p,#prinBody p{margin:8px 0}
+  #helpBody ul,#helpBody ol,#prinBody ul,#prinBody ol{margin:8px 0;padding-left:22px}
+  #helpBody li,#prinBody li{margin:4px 0}
+  #helpBody code,#prinBody code{background:#f1f6fb;border:1px solid var(--line);border-radius:4px;
+    padding:1px 5px;font-family:Consolas,monospace;font-size:12px;color:#0b3d91}
+  #helpBody pre,#prinBody pre{background:#0f2033;color:#d6e6f5;border-radius:8px;padding:12px 14px;
+    overflow:auto;font-family:Consolas,monospace;font-size:12px;line-height:1.55}
+  #helpBody pre code,#prinBody pre code{background:none;border:0;color:inherit;padding:0}
+  #helpBody table,#prinBody table{border-collapse:collapse;width:100%;margin:10px 0;font-size:12.5px}
+  #helpBody th,#helpBody td,#prinBody th,#prinBody td{border:1px solid var(--line);padding:6px 9px;text-align:left;
+    vertical-align:top}
+  #helpBody th,#prinBody th{background:#f2f7fc;color:var(--accent2)}
+  #helpBody blockquote,#prinBody blockquote{margin:10px 0;padding:8px 12px;background:#f2f7fc;
+    border-left:3px solid var(--accent);border-radius:0 6px 6px 0;color:var(--ink2)}
+  #helpBody hr,#prinBody hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+  #helpBody a,#prinBody a{color:var(--accent)}
+
+  .bmapnote{margin-top:6px;font-size:11px;color:var(--ink2);line-height:1.45}
+  .bmapnote.warn{color:#8a5500;background:#fff8e6;border:1px solid #f0dfae;border-radius:6px;padding:4px 8px}
+  .bmapnote.ok{color:#0a7a3f}
+  #loading{position:fixed;inset:0;background:#eef3f8;display:flex;align-items:center;justify-content:center;
+    font-size:15px;color:var(--accent2);z-index:99}
+  #loading.hide{display:none}
+  #err{position:fixed;left:12px;bottom:44px;background:#fff0f0;border:1px solid #f3b0ab;color:#a32;
+    padding:8px 12px;border-radius:8px;font-size:12px;max-width:520px;display:none;white-space:pre-wrap;z-index:80}
+  table.dtable { width:100%; border-collapse:collapse; font-size:10.5px; margin-top:6px;
+                 font-family:Consolas,monospace; }
+  table.dtable th, table.dtable td { padding:1px 3px; text-align:right;
+                 border-bottom:1px solid var(--line); }
+  table.dtable th:first-child, table.dtable td:first-child { text-align:left; }
+  table.dtable thead th { position:sticky; top:0; background:#fff; }
+  #delftBody { max-height:220px; overflow:auto; }
+</style>
+</head>
+<body>
+<div id="loading">正在载入网格与分潮数据…</div>
+<div id="err"></div>
+
+<div id="app">
+  <header>
+    <h1>大湾区风暴潮实时演算 <small>复杂浅水方程（对流+涡粘+风应力）· Arakawa C 网格 · 台风风场</small></h1>
+    <div class="toolbar">
+      <button id="btnPlay">⏸ 暂停</button>
+      <button id="btnReset">↺ 重置</button>
+      <label>速度
+        <input type="range" id="speed" min="1" max="8" step="1" value="2" style="width:80px">
+        <span id="speedLabel">2×</span>
+      </label>
+      <label title="珠江口多源径流总流量（虚拟补偿）。拖动立即生效（下一子步就进方程），不重启模拟；各源点按 data/runoff_sources.json 的权重分摊，鼠标悬停可看分摊明细">径流 Q
+        <input type="range" id="runoffQ" min="0" max="10000" step="100" value="3000" style="width:96px">
+        <input type="number" id="runoffNum" min="0" max="10000" step="100" value="3000"
+               style="width:58px;font-family:inherit;font-size:11px;background:rgba(255,255,255,.16);
+                      color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:5px;padding:1px 3px">
+        <span id="runoffLabel" style="font-variant-numeric:tabular-nums">3000 m³/s</span>
+      </label>
+      <button id="btnWetDry" class="on" title="轻量干湿格点（滞回 h_dry=0.05 / h_wet=0.10 m）：干格四周界面通量置 0、不参与动量推进，主图用斜纹灰标出。点一下可关掉（退回老判据 h>hmin），方便对照">🌊 干湿✔</button>
+      <div class="seg" id="modeSeg">
+        <button data-mode="total" class="on">总水深</button>
+        <button data-mode="eta">潮位 η</button>
+        <button data-mode="depth">原始水深</button>
+      </div>
+      <div class="seg" id="forceSeg" title="强迫模式：只算天文潮 / 天文潮+台风增水 / 只看风生增水">
+        <button data-fm="tide" class="on">纯天文潮</button>
+        <button data-fm="tidewind">天文潮+风暴增水</button>
+        <button data-fm="wind">仅风场增水</button>
+      </div>
+      <div class="seg" id="basemapSeg" title="陆地怎么画：卫星底图 / 占位纯色 / 纯色陆地">
+        <button data-bm="sat" class="on" title="有 data/land_satellite.jpg 就用它，没有就深色占位">卫星底图</button>
+        <button data-bm="ph" title="不管有没有图，一律深色纯色占位">占位</button>
+        <button data-bm="flat" title="老版本的浅灰蓝纯色">纯色陆地</button>
+      </div>
+      <select id="scenario" title="算例场景：小域（标定边界）或 扩大域（Delft 天文潮边界）">
+        <option value="fine">场景：小域 0.01° + 标定边界（交互快）</option>
+        <option value="expanded">场景：扩大域（内区0.01°/外海0.10°）+ Delft 天文潮边界</option>
+      </select>
+      <select id="tideSource" title="分潮数据来源（自动识别格式）">
+        <option value="boundary_tides_delft_bc.json">分潮数据：★Delft 天文潮边界（32 分潮，未标定）</option>
+        <option value="boundary_tides_calibrated.json">分潮数据：实测标定（GESLA 1982，小域用）</option>
+        <option value="boundary_tides.json">分潮数据：典型占位值（未标定）</option>
+        <option value="boundary_tides_m2only.json">分潮数据：仅 M2（最小版本）</option>
+        <option value="boundary_tides_delft3d.json">分潮数据：Delft3D 导出格式</option>
+      </select>
+      <button id="btnPickSpw" title="选择本地 .spw（meteo_on_spiderweb_grid）作为当前风场；解析成功会更新元数据与时间范围">📄 选择 spw</button>
+      <input type="file" id="fileSpw" accept=".spw,.txt" style="display:none">
+      <button id="btnPickTrack" title="选择本地 tytrack 台风路径，用 Holland(1980) 转成 .spw 并立即加载（显示 Pc/Vmax/Rmax/B 与时间范围）">🌀 Track 转 spw</button>
+      <input type="file" id="fileTrack" accept=".txt,.dat,.csv,.tsv,.xyn" style="display:none">
+      <button id="btnWindParam" title="参数化台风风场：直接填 Center 气压 Pc / 最大风速 Vmax / 最大风速半径 Rmax / 形状参数 B + 眼位 + 移动，用 Holland(1980) 现场算出 spiderweb 并加载（不需要 tytrack 文件）">🌀 参数化风场</button>
+      <button id="btnWindArrow" title="在主图海域湿格上叠加风场矢量箭头（每 5 格一个，只用于目视检查，不改任何计算）">🌬 显示风场箭头</button>
+      <button id="btnEdit">✎ 编辑分潮值</button>
+      <button id="btnPrinciple" title="模型原理、与开源 Delft3D 的对比、后续优先级">? 原理</button>
+      <button id="btnHelp" title="查看使用说明">? 帮助</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="mapwrap">
+      <canvas id="map"></canvas>
+      <div id="timeline">
+        <span class="tl-title">时间轴</span>
+        <input type="range" id="tlRange" min="0" max="0" step="1" value="0">
+        <span id="tlInfo">—</span>
+        <button id="btnLive" disabled title="回到实时并继续播放">⏵ 实时</button>
+        <button id="btnResumeHere" disabled title="把当前显示的这一时刻当作新起点继续算">↻ 从此处继续</button>
+      </div>
+      <div id="legend">
+        <canvas id="colorbar" width="240" height="46" style="width:240px;height:46px"></canvas>
+        <div id="legendLabel"></div>
+        <div id="windLegend" style="display:none">
+          <canvas id="windLegendCv" width="200" height="64" style="width:200px;height:64px"></canvas>
+          <div id="windLegendLabel">风场箭头（每 5 格一个，半透明，只画海域湿格）</div>
+        </div>
+      </div>
+      <div id="basemapNote" class="bmapnote"></div>
+      <div id="mapHint">编辑模式（动画已暂停）：红色格点为参与边界驱动的格点，点击任意红格可修改该点的四个分潮 A / φ；改完点“退出编辑”回到主视图，动画从当前时刻继续。</div>
+
+      <div id="editPanel">
+        <h3>编辑分潮值</h3>
+        <div class="sub" id="editCellInfo"></div>
+        <div id="constRows"></div>
+        <div class="liveBar" id="liveBar"></div>
+        <div class="btnrow">
+          <button id="btnRestoreAll">恢复默认（全部）</button>
+          <button id="btnExport" class="primary">导出 JSON</button>
+        </div>
+        <div class="btnrow">
+          <button id="btnExitEdit">退出编辑</button>
+        </div>
+        <div class="btnrow">
+          <label style="flex:1;font-size:11px;color:var(--ink2);display:flex;align-items:center;gap:6px;cursor:pointer">
+            载入本地分潮文件(JSON/TXT)
+            <input type="file" id="fileTide" accept=".json,.txt,.tbl,.dat" style="font-size:11px;max-width:130px">
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <aside id="side">
+      <div class="card card-fill">
+        <div class="tabs">
+          <button class="tab on" data-tab="station">观测点 η(t)</button>
+          <button class="tab" data-tab="cotidal">同潮图</button>
+        </div>
+
+        <div class="tabPane" id="tabStation">
+          <h3 style="margin-top:0">沿岸观测点 <span id="stName" style="color:var(--ink);font-weight:600"></span></h3>
+          <canvas id="tsChart"></canvas>
+          <div id="valMetrics" style="font-size:11px;color:var(--ink2);line-height:1.5;margin:4px 0 0"></div>
+          <div class="btnrow">
+            <button id="btnDecompose" disabled>拆解四分潮</button>
+            <select id="winSel" style="flex:1;font-family:inherit;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:5px">
+              <option value="12">时间窗 12 h</option>
+              <option value="24" selected>时间窗 24 h</option>
+              <option value="48">时间窗 48 h</option>
+              <option value="96">时间窗 96 h</option>
+              <option value="360">时间窗 360 h（整个验证窗口）</option>
+            </select>
+          </div>
+          <div class="btnrow">
+            <button id="btnFast1" title="冷启动过渡要吃掉 12.5 h，2 天才有 ≥24 h 有效记录">快进 2 天</button>
+            <button id="btnFast15" title="用来把 M2/S2、K1/O1 分开（需 ≥354 h）">快进 15 天</button>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);line-height:1.5;margin-top:8px">
+            点击地图上的圆点选择观测点。风暴潮模式下曲线下方会给出该站增水（总水位 − 纯天文潮）；
+            分潮分析需要足够长的记录（≥328 h 才能把 K1/O1 分开，≥354 h 才能把 M2/S2 分开），
+            可用"快进"快速积累。
+          </div>
+        </div>
+
+        <div class="tabPane" id="tabCotidal" hidden>
+          <div id="cotTabs">
+            <button data-k="0" class="on">M2</button>
+            <button data-k="1">S2</button>
+            <button data-k="2">K1</button>
+            <button data-k="3">O1</button>
+          </div>
+          <canvas id="cotChart"></canvas>
+          <div id="cotInfo"></div>
+          <div id="cotTable"></div>
+          <div id="cotMinis">
+            <div class="cotMini"><canvas></canvas><span>M2</span></div>
+            <div class="cotMini"><canvas></canvas><span>S2</span></div>
+            <div class="cotMini"><canvas></canvas><span>K1</span></div>
+            <div class="cotMini"><canvas></canvas><span>O1</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>模型状态</h3>
+        <div class="kv"><span>模拟时间</span><b id="stTime">-</b></div>
+        <div class="kv"><span>积分步数 / Δt</span><b id="stStep">-</b></div>
+        <div class="kv"><span>CFL 数（限值 0.70）</span><b id="stCFL">-</b></div>
+        <div class="kv"><span>网格 / 时间步长</span><b id="stGrid">-</b></div>
+        <div class="kv"><span>max|η| / max|u|</span><b id="stDiag">-</b></div>
+        <div class="kv"><span>分潮数据源</span><b id="stTideSrc">-</b></div>
+        <div class="kv"><span>复杂方程项</span><b id="stSolve">-</b></div>
+        <div class="kv"><span>干湿格点（滞回）</span><b id="stWetDry">-</b></div>
+        <div class="kv"><span>北界上游边界</span><b id="stNorth">-</b></div>
+        <div class="kv"><span>径流 Q<sub>total</sub></span><b id="stRunoff">-</b></div>
+        <div id="runoffNote" style="font-size:10.5px;color:var(--ink2);line-height:1.5;white-space:pre-wrap;
+             background:#f7fafd;border-radius:6px;padding:6px 8px;margin:0 0 6px"></div>
+        <div class="kv"><span>最大增水</span><b id="stSurge">-</b></div>
+        <div class="kv"><span>风场时段 (UTC)</span><b id="stWind">-</b></div>
+        <div id="stWindWarn" class="warnline" style="display:none"></div>
+        <div id="forceNote" style="font-size:10.5px;color:var(--ink2);line-height:1.5;
+             background:#f7fafd;border-radius:6px;padding:6px 8px;margin:6px 0 3px"></div>
+        <div id="windNote" style="font-size:10.5px;color:var(--ink2);line-height:1.5;
+             background:#f7fafd;border-radius:6px;padding:6px 8px;margin:0 0 6px"></div>
+        <div class="kv" style="align-items:center;margin-top:4px">
+          <span>起始时刻 <span style="font-size:10px;color:var(--ink2)">(UTC)</span></span>
+          <span style="display:flex;gap:4px;align-items:center">
+            <input type="datetime-local" id="startTime" step="60">
+            <button id="btnStartNow" class="mini" title="设为当前时刻（UTC）">现在</button>
+            <button id="btnAlignWind" class="mini" title="把起始时刻设成当前风场首时刻（解决日期与风场时间基准错位）">对齐风场</button>
+          </span>
+        </div>
+        <div style="font-size:10px;color:var(--ink2);line-height:1.45">
+          全页面时间统一用 <b>UTC</b>（.spw 的 TIME 行、tytrack 的 dateUTC、边界分潮迟角都是 UTC 基准）。
+          改起始时刻会重置并重新积分：分潮相位按 η<sub>b</sub>=ΣA·cos(ω·(起点+t)−φ) 跟着平移；
+          风场在场时默认起算时间自动对齐风场首时刻；超出风场时段会明确提示
+          「风场已结束（无风场强迫）」，风应力与箭头按 exp(−Δt/τ) 衰减到 0，<b>不再取末层常值</b>。
+        </div>
+
+        <div class="kv" style="align-items:center;margin-top:6px">
+          <span>实测标定</span>
+          <select id="valWin" style="font-family:inherit;font-size:11px;border:1px solid var(--line);
+                  border-radius:5px;padding:2px 4px;max-width:210px"></select>
+        </div>
+        <div id="valInfo" style="font-size:10px;color:var(--ink2);line-height:1.45"></div>
+        <div class="btnrow" style="margin-top:6px">
+          <button id="btnCalib" class="mini" style="flex:1;padding:4px 2px"
+                  title="用实测的四分潮响应自动缩放边界分潮的振幅/迟角">⚙ 用实测标定边界分潮</button>
+        </div>
+      </div>
+
+      <div class="card" id="delftPanel" style="display:none">
+        <h3>Delft 验证点（扩大域）</h3>
+        <div id="delftBody"></div>
+      </div>
+
+      <div class="card" id="surgePanel" style="display:none">
+        <h3>风暴增水验证
+          <span style="font-size:10px;font-weight:400;color:var(--ink2)">data/surge_validation.json</span></h3>
+        <div id="surgeBody" style="font-size:11px;color:var(--ink2);line-height:1.55"></div>
+        <canvas id="surgeCv" style="display:block;margin:6px 0 0"></canvas>
+        <div class="btnrow" style="margin-top:6px">
+          <button id="btnRunSurge" class="mini" style="flex:1"
+                  title="载入 2023 苏拉风场，按「天文潮+风暴增水」积分 168 h，再与观测增水算 RMSE / r">▶ 运行 2023 苏拉 增水验证</button>
+        </div>
+      </div>
+
+      <div class="card" id="hkoPanel" style="display:none">
+        <h3>HKO 潮汐 / 风暴潮验证
+          <span style="font-size:10px;font-weight:400;color:var(--ink2)">data/hko_tide.json</span></h3>
+        <div id="hkoBody" style="font-size:11px;color:var(--ink2);line-height:1.55"></div>
+        <div class="btnrow" style="margin-top:6px">
+          <button id="btnAlignHko" class="mini" style="flex:1"
+                  title="把起始时刻设到 HKO 实测时刻前 12.5 h 并快进到那一刻，好跟 HKO 实测增水直接对比">对齐到 HKO 实测时刻</button>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <footer>
+    <span>η<sub>b</sub> = Σ A<sub>i</sub>·cos(ω<sub>i</sub>t − φ<sub>i</sub>)</span>
+    <span>∂η/∂t + ∇·(Hu) = 0</span>
+    <span>∂u/∂t = −g∇η − r·u/H + f·v − u·∇u + ν∇²u + τ<sub>wind</sub>/(ρH)</span>
+    <span id="ftTide">-</span>
+  </footer>
+</div>
+
+<!-- 参数化风场（Holland 1980 现场换算） -->
+<div id="windParamModal">
+  <div id="windParamBox">
+    <div id="windParamHead">
+      <h2>参数化台风风场（Holland 1980 → spiderweb）</h2>
+      <button id="btnCloseWindParam">关闭</button>
+    </div>
+    <div id="windParamBody">
+      <div style="color:var(--ink2);line-height:1.55;margin-bottom:8px">
+        填 4 个台风参数 + 眼位与移动，点「生成并加载」即可现场算出 spiderweb 风场并切到当前风场。
+        与「Track 转 spw」走同一条 Holland(1980) 通道，区别只是**不用路径文件**。
+      </div>
+      <div class="wpRow"><label>名称</label><input id="wpName" value="param_typhoon"></div>
+      <div class="wpRow"><label>中心气压 Pc (hPa)</label><input id="wpPc" type="number" step="1" value="950"></div>
+      <div class="wpRow"><label>最大风速 Vmax (m/s)</label><input id="wpVmax" type="number" step="0.5" value="45"></div>
+      <div class="wpRow"><label>Rmax (km)</label><input id="wpRmax" type="number" step="1" value="35"></div>
+      <div class="wpRow"><label>B（可空）</label><input id="wpB" type="number" step="0.01" placeholder="留空 = 由 Pc/Vmax 反解"></div>
+      <div class="wpRow"><label>眼位 经度 / 纬度</label>
+        <span class="wp2"><input id="wpLon" type="number" step="0.01" value="114.50">
+        <input id="wpLat" type="number" step="0.01" value="21.80"></span></div>
+      <div class="wpRow"><label>移动方向 (°)</label><input id="wpDir" type="number" step="1" value="315"
+        title="0=正北，顺时针；315=向西北（珠江口台风的典型路径）"></div>
+      <div class="wpRow"><label>移动速度 (km/h)</label><input id="wpSpeed" type="number" step="1" value="15"></div>
+      <div class="wpRow"><label>时长 (h) / 间隔 (h)</label>
+        <span class="wp2"><input id="wpHours" type="number" step="1" value="24">
+        <input id="wpDt" type="number" step="0.5" value="3"></span></div>
+      <div class="wpRow"><label>起始时刻 (UTC)</label><input id="wpStart" type="datetime-local" step="60"></div>
+      <div class="wpRow"><label>输出 grid</label>
+        <span class="wp2"><input id="wpRows" type="number" value="60"><input id="wpCols" type="number" value="36"></span></div>
+      <div style="color:var(--ink2);font-size:11px;line-height:1.5;margin:8px 0">
+        60×36 与页面默认风场一致（几秒算完）；要 200×90 全分辨率（给 D-Flow FM 用）就在命令行跑
+        <code>tools/tctrack_to_spw.py</code>。风场半径为 600 km。
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="btnMakeWind" style="flex:1;background:#1565c0;color:#fff;border:0;border-radius:7px;
+                padding:8px;font-weight:600;cursor:pointer">生成并加载</button>
+      </div>
+      <div id="wpMsg" style="margin-top:8px;font-size:11.5px;color:var(--ink2);line-height:1.5"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 帮助 -->
+<div id="helpModal">
+  <div id="helpBox">
+    <div id="helpHead">
+      <h2>使用说明</h2>
+      <button id="btnCloseHelp">关闭</button>
+    </div>
+    <div id="helpBody"></div>
+  </div>
+</div>
+
+<!-- 原理 / 对比面板：内容写死在页面里，示意图是内联 SVG，不引任何外链 -->
+<div id="prinModal">
+  <div id="prinBox">
+    <div id="prinHead">
+      <h2>模型原理 · 与开源 Delft3D 对比 · 后续优先级</h2>
+      <button id="btnClosePrinciple">关闭</button>
+    </div>
+    <div id="prinBody">
+
+      <h1>1 · 模型原理</h1>
+
+      <h3>1.1 控制方程（二维垂线平均浅水方程，复杂版）</h3>
+      <pre>体积守恒   ∂η/∂t + ∇·(H·u) = 0
+动量方程   ∂u/∂t = −g∇η − r·u/H + f·v − u·∇u + ν∇²u + τ_wind/(ρ_w·H)
+           ∂v/∂t = −g∂η/∂y − r·v/H − f·u − v·∇v + ν∇²v + τ_wind,y/(ρ_w·H)
+风应力     τ = ρ_air·C_d·|V₁₀|·V₁₀ ,  C_d = (0.8 + 0.065|V₁₀|)·10⁻³ ,  ρ_air = 1.2 kg/m³
+底摩擦     Manning 线性化 r(H) = g·n²·U_ref/H^(1/3)  （n = 0.025, U_ref = 0.5 m/s）
+科氏力     f = 2Ω·sin(纬度)，逐行取该行纬度
+H = 原始水深 + η    g = 9.81 m/s²    ν = 水平涡粘系数 (0.1 m²/s)</pre>
+      <ul>
+        <li><b>这一版是"复杂浅水方程"版</b>：相比 backup_v1 的简化版，动量方程里多了
+          <b>对流项 u·∇u</b>（面上一阶迎风）、<b>水平涡粘 ν∇²u</b>（格心拉普拉斯）、
+          <b>风应力 τ/(ρ_w·H)</b>；体积守恒、Manning 底摩擦、科氏力保留。
+          界面不提供切回简化版的开关 —— 简化版就在 <code>gba_tide_demo_backup_v1</code> 目录里。</li>
+        <li><b>干湿格点（轻量滞回版）</b>：<code>h = 原始水深 + η</code> 掉到 <code>h_dry = 0.05 m</code>
+          以下判干 → 该格四周界面总水深置 0（通量切断）、面流速置 0（不参与动量推进）；回升到
+          <code>h_wet = 0.10 m</code> 以上才恢复湿（恢复时相邻面 u=v=0）。滞回避免阈值抖动。
+          判断塞在本来就要跑的格点循环里，<b>不新增全网格遍历</b>；连续方程照常更新，干格只是因为
+          通量为 0 而 η 不再变。干格在图上画<b>斜纹灰</b>（与"域外白"不同），状态栏给干格比例。
+          改动前的代码在 <code>h ≤ hmin = 0.1 m</code> 时其实已经隐含了这个切断
+          （<code>H</code> 被 <code>max(h,hmin)</code> 夹住，<code>H &gt; hmin</code> 等价于 <code>h &gt; 0.1 m</code>），
+          这次是把它显式化 + 加滞回 + 可视化，可用 <code>🌊 干湿</code> 按钮一键关掉对照
+          （关掉后与改动前<b>逐位一致</b>，回归 T1 <code>max|Δη| = 0</code>）。</li>
+        <li><b>珠江口多源径流（虚拟补偿）</b>：连续方程加 6 个点源
+          <code>η += Q_i·dt/A_cell</code>，<code>Q_i = w_i·Q_total</code>（权重见
+          <code>data/runoff_sources.json</code>：虎门 20% / 蕉门 19% / 洪奇门 8% / 横门 9% / 磨刀门 33% / 崖门 11%）。
+          <code>Q_total</code> 由顶栏滑块实时控制（0–10000 m³/s，默认 3000），改完<b>下一个子步</b>就进方程、
+          不重启模拟。只在湿格注入；源点格干出或四周无活动邻格时不注入（否则会往被干格围死的
+          小水塘里硬灌，η 会一路顶到 40 m 限幅）。<b>这是虚拟补偿，不是真实径流预报</b>：
+          没有流域汇流、没有季节变化、没有盐度效应，水量只用来补上"北侧闭合边界 + 无河网"缺掉的陆地来水。</li>
+        <li><b>北界上游水位边界</b>：小域/扩大域的北侧（珠江上游，虎门—狮子洋窄槽）原来是一道
+          <b>闭合墙</b>，台风离岸风时整条河口被抽水、上游没有任何补水通道 → 水位一路掉到床面
+          （复核 −2.558 m ≈ −(当地水深 2.66 m)）。现在那 8 个上游头格（网格 JSON 的
+          <code>north_head</code>）按<b>上游水位边界</b>处理：每个子步把 η 松弛到河段水位
+          η<sub>river</sub>（默认 0 m，τ=1 min，等价于上游接了一个水位基本不变的水库），
+          补进来的体积逐子步记入 <code>headInjected</code> 可对账。<b>效果</b>：同一天气过程下
+          上游最低水位 −2.558 → <b>−1.267 m</b>（其中纯天文潮低潮就占 −0.58 m，风致减水
+          从 1.87 m 降到 <b>0.69 m</b>）；下游 5 个验潮站 M2 振幅变化 &lt; 2%。
+          <code>northBC='closed'</code> 可退回旧行为做对照。</li>
+        <li><b>子步数滞回</b>：dt=30 s 只比硬上限 dtCFL=32.6 s 低 8%，而安全步长还要再扣掉
+          |u| 与"实际最大总水深 &gt; 静态 hmax"，于是 safe 长期贴着 dt 浮动，
+          <code>ceil(dt/safe)</code> 会在 1↔2 之间反复跳（复核：扩大域 900 帧跳 5 次、帧率两档摆）。
+          现在给子步数加了一条半宽 8% 的滞回带：只有"单步长超出 safe 超过 8%"才升档，
+          只有"按少一档算单步长已不超过 safe"才降档。带内允许最坏格局地 CFL 用到 0.7×1.08=0.756
+          （本格式理论稳定界是 1.0），超出即立刻多子步。实测 900 帧跳档 <b>0 次</b>。</li>
+        <li><b>干格复湿（flooding）</b>：干格四周界面被切断 → 它自己的 η 不会再变，
+          <b>不能</b>指望"自己的 h 涨到 h_wet"来复湿（那样干格会永久冻结在干出那一刻的负 η 上，
+          合成一条假的"棋盘条纹"）。所以用<b>邻格水位</b>判：有活动湿邻格且
+          <code>depth + η_邻 &gt; h_wet</code> 就复湿，先给一层薄膜
+          （<code>h = h_wet + 0.01 m</code>），之后由正常通量填满；体积记入
+          <code>rewetInjected</code>。只遍历干格索引表（O(#dry)），不新增全网格遍历；
+          <code>rewet=false</code> 可退回旧行为对照。</li>
+        <li><b>没做的</b>：完整潮滩处理（干格内动量守恒 / 湿润锋推进）、湍流闭合（k-ε）、
+          盐度温度密度场、波浪耦合、河网汇流（径流只是点源）。</li>
+        <li><b>显式差分 + CFL 保护</b>：每步先算安全步长
+          <code>Δt_safe = min(0.7·Δx/(√(gH)+|u|), 0.2·Δx²/ν)</code>，
+          <code>Δt=30 s</code> 大于它时自动<b>子步</b>（substep）到安全步长；
+          再对流速限幅 ±14 m/s、水位限幅 ±40 m，并做 NaN 检测（状态栏 <code>NaN=</code> 应恒为 0）。
+          本算例实测子步数 1~2，0 个 NaN。</li>
+        <li><b>科氏力已开</b>：扩大域纬度 18.6–25.6°N，跨度 7°，<code>f/ω<sub>M2</sub> ≈ 0.4</code>。
+          小域（跨度 1.24°）按老设定关闭（它当年是在无科氏力下标的定）。</li>
+      </ul>
+
+      <h3>1.1b 台风风场：TCTrack → Holland(1980) → Delft3D 风场格式</h3>
+      <pre>Holland 梯度风   V(r) = √[ (B/ρ)·(Rmax/r)^B·(Penv−Pc)·exp(−(Rmax/r)^B) + (r·f/2)² ] − r·f/2
+  B    = clamp( ρ·e·Vmax²/(Penv−Pc), 1.0, 1.5 )     （有 Vmax 时反解，否则默认 1.2）
+  Rmax = 46.4·exp(−0.0155·Vmax + 0.0169·|lat|) km   （Willoughby & Rahn 2004）
+  Penv = 101300 Pa , ρ = 1.2 kg/m³ , f = 2Ω·sinφ , 入流角 20°
+输出 D-Flow FM 的 meteo_on_spiderweb_grid（.spw，手册 C.14.3）：
+  极坐标压缩网格  n_rows=200（径向）× n_cols=90（角向），每步给眼位 + 风速/来向/气压降</pre>
+      <ul>
+        <li>路径来自 PMOST 的 tytrack 类文件（IBTrACS 表的 时间/中心经纬度/WMO 气压/WMO 风速）。
+          本 Demo 用 2026 年 Noul：最低 967 hPa、Vmax 43.2 m/s，07-25 18Z 眼位 22.4°N 115.1°E —— 正穿珠江口。</li>
+        <li>页面读的是 <code>data/wind/noul2026_wind_web.spw</code>（同格式同数值、60×36 降采样版，2.2 MB）；
+          全分辨率 <code>noul2026_wind.spw</code>（200×90，19 MB）给 D-Flow FM 直接用。</li>
+        <li><b>时间窗 7 天</b>（07-22 18Z → 07-29 18Z，Δt=3 h，57 层）：原始 tytrack 只有 07-23 06Z ~ 07-26 06Z
+          （25 条 / 75 h），直接拿来当风场就只有 1 天多。现在按 <code>tools/extend_tctrack.py</code>
+          前后外推：<b>生成前</b>路径按地移速度直线外推、强度 smoothstep 由 1 m/s 升到 12.9 m/s（眼还在 130°E 以东，
+          蛛网半径 600 km 盖不到大湾区 → 域内确实是 0 风）；<b>登陆消散后</b> Vmax 与 Δp 以 τ_v=10 h
+          指数衰减到 0、眼位衰减平移 1.2° 纬度后停住。这样 27 日前后才看得到"过境后衰减"，
+          而不是把 26 日末刻的风一直冻在图上。</li>
+        <li>取值：极坐标 (r,θ) 双线性插值到模型格 → 时间线性插值 → (u₁₀,v₁₀) → τ=ρ_air·C_d·|V|V。</li>
+        <li><b>三种风场输入入口</b>：① <code>📄 选择 spw</code>（本地 <code>.spw</code>）；
+          ② <code>🌀 Track 转 spw</code>（本地 tytrack → Holland）；③ <code>🌀 参数化风场</code>
+          （<b>不读文件</b>，直接填 Pc / Vmax / Rmax / B + 眼位 + 移动方向速度，现场用
+          Holland(1980) 生成 spiderweb）。三者都走 <code>TyTrack.toSpw → installWind →
+          afterWindChange</code> 同一条通道，起始时刻越界会自动对齐到新风场首层。</li>
+        <li><b>越界处理（计算与绘图同一套）</b>：时刻超出风场时段后<b>不再 clamp 成首/末层常值</b>，
+          而是整体乘衰减因子 <code>exp(−Δt/τ)</code>（τ=10 h）直到归零 → 风应力为 0、箭头淡出消失；
+          状态栏 / 图例明确写「风场已结束（无风场强迫）· 越界多少小时 · 当前衰减因子」。</li>
+      </ul>
+
+      <h3>1.2 数值格式：Arakawa C 网格 + 显式差分</h3>
+      <figure>
+      <svg viewBox="0 0 620 300" class="prinsvg" role="img" aria-label="Arakawa C 网格：η 在格心，u 在东西向面，v 在南北向面">
+  <!-- 格子 -->
+  <g stroke="#c3d2e0" stroke-width="1" fill="#f7fafd">
+    <rect x="90" y="60" width="96" height="90"/>
+    <rect x="186" y="60" width="96" height="90"/>
+    <rect x="282" y="60" width="96" height="90"/>
+    <rect x="90" y="150" width="96" height="90"/>
+    <rect x="186" y="150" width="96" height="90"/>
+    <rect x="282" y="150" width="96" height="90"/>
+  </g>
+  <!-- η 格心 -->
+  <g fill="#0b3d91">
+    <circle cx="138" cy="105" r="5"/><circle cx="234" cy="105" r="5"/><circle cx="330" cy="105" r="5"/>
+    <circle cx="138" cy="195" r="5"/><circle cx="234" cy="195" r="5"/><circle cx="330" cy="195" r="5"/>
+  </g>
+  <text x="138" y="128" text-anchor="middle" class="sax" fill="#0b3d91">η</text>
+  <text x="234" y="128" text-anchor="middle" class="sax" fill="#0b3d91">η</text>
+  <text x="330" y="128" text-anchor="middle" class="sax" fill="#0b3d91">η</text>
+  <text x="138" y="218" text-anchor="middle" class="sax" fill="#0b3d91">η</text>
+  <text x="234" y="218" text-anchor="middle" class="sax" fill="#0b3d91">η</text>
+  <text x="330" y="218" text-anchor="middle" class="sax" fill="#0b3d91">η</text>
+  <!-- u 东西向面（竖线右指箭头） -->
+  <g stroke="#c2570b" stroke-width="2" fill="none" marker-end="url(#arwU)">
+    <line x1="186" y1="92" x2="208" y2="92"/>
+    <line x1="282" y1="92" x2="304" y2="92"/>
+    <line x1="186" y1="182" x2="208" y2="182"/>
+    <line x1="282" y1="182" x2="304" y2="182"/>
+  </g>
+  <text x="222" y="80" class="sax" fill="#c2570b">u</text>
+  <text x="318" y="80" class="sax" fill="#c2570b">u</text>
+  <text x="222" y="170" class="sax" fill="#c2570b">u</text>
+  <text x="318" y="170" class="sax" fill="#c2570b">u</text>
+  <!-- v 南北向面（横线向上箭头） -->
+  <g stroke="#00939a" stroke-width="2" fill="none" marker-end="url(#arwV)">
+    <line x1="138" y1="60" x2="138" y2="38"/>
+    <line x1="234" y1="60" x2="234" y2="38"/>
+    <line x1="330" y1="60" x2="330" y2="38"/>
+    <line x1="138" y1="150" x2="138" y2="128" />
+    <line x1="330" y1="150" x2="330" y2="128"/>
+  </g>
+  <text x="146" y="46" class="sax" fill="#00939a">v</text>
+  <text x="242" y="46" class="sax" fill="#00939a">v</text>
+  <text x="338" y="46" class="sax" fill="#00939a">v</text>
+  <defs>
+    <marker id="arwU" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#c2570b"/>
+    </marker>
+    <marker id="arwV" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#00939a"/>
+    </marker>
+  </defs>
+  <!-- 边界说明 -->
+  <line x1="90" y1="60" x2="90" y2="240" stroke="#e03c31" stroke-width="3"/>
+  <text x="86" y="256" text-anchor="middle" class="sax" fill="#e03c31">开边界</text>
+  <line x1="378" y1="60" x2="378" y2="240" stroke="#4a5a6a" stroke-width="3"/>
+  <text x="384" y="256" text-anchor="middle" class="sax" fill="#4a5a6a">闭边界</text>
+  <text x="470" y="76" class="sax">● 标量 η 在格心</text>
+  <text x="470" y="96" class="sax">→ 通量 H·u 在东西面</text>
+  <text x="470" y="116" class="sax">↑ 通量 H·v 在南北面</text>
+  <text x="470" y="146" class="sax" fill="#e03c31">开边界：格心 η 直接</text>
+  <text x="470" y="164" class="sax" fill="#e03c31">按四分潮叠加给定</text>
+  <text x="470" y="194" class="sax" fill="#4a5a6a">闭边界：面总水深置 0</text>
+  <text x="470" y="212" class="sax" fill="#4a5a6a">→ 该面通量恒为 0</text>
+  <text x="470" y="242" class="sax">显式推进（先动量后连续）</text>
+  <text x="470" y="262" class="sax">Δt ≤ 0.7·min(Δx,Δy)/√(gH)</text>
+</svg>
+      <figcaption>图 1　Arakawa C 网格：标量 η 在格心，<i>u</i> 在东西向面、<i>v</i> 在南北向面；
+      通量 <i>H·u</i> 由面上流速乘面总水深得到；闭边界面总水深置 0 → 通量恒为 0。</figcaption>
+      </figure>
+      <ul>
+        <li>推进顺序：先动量（更新 <i>u</i>、<i>v</i>），再用连续方程更新 η —— forward-backward，
+          不需要解大型线性系统，单步开销很小。</li>
+        <li>稳定性（重力波 CFL）：<code>Δt ≤ 0.7 · min(Δx,Δy) / √(g·H_max)</code>；
+          本算例 H_max = 50 m、min(Δx,Δy) ≈ 1030 m → 上限 32.5 s，实际取 <b>Δt = 30 s</b>，<b>CFL ≈ 0.645</b>。</li>
+        <li>开边界内侧 2 层海绵层（nudging，τ = 3600 s）吸收向外传的假反射波；
+          冷启动前 6 h 对边界水位加余弦斜坡。</li>
+      </ul>
+
+      <h3>1.3 开边界：四分潮叠加</h3>
+      <pre>η_b(t) = Σ A_i · cos(ω_i · t − φ_i) ,   i ∈ {M2, S2, K1, O1}
+ω_M2 = 28.984 °/h    ω_S2 = 30.000 °/h    ω_K1 = 15.041 °/h    ω_O1 = 13.943 °/h</pre>
+      <ul>
+        <li><b>φ 是格林威治迟角</b>，相位必须用绝对时刻算 <code>ω·(epoch + t) − φ</code>；
+          所以页面上改"起始时刻"等于把整条潮波平移（要重算）。</li>
+        <li><b>扩大域场景驱动 32 个分潮</b>（Delft 天文潮边界原样搬来：M2/S2/N2/K2/K1/O1/P1/Q1/SA/…），
+          界面与调和分析仍然只拆 M2/S2/K1/O1 这四个主分潮。</li>
+        <li>下面两张图用"典型占位值"（M2 1.0 m、S2 0.40 m、K1 0.35 m、O1 0.30 m）示意，
+          只说明"四条分潮怎样叠出一条潮位曲线"。</li>
+      </ul>
+      <figure>
+      <svg viewBox="0 0 760 214" class="prinsvg" role="img" aria-label="15 天合成潮位（大小潮）">
+<rect x="46" y="14" width="690" height="165" fill="#f7fafd" stroke="#d7e2ec"/>
+<line x1="46" y1="17.9" x2="736" y2="17.9" stroke="#e4edf5"/>
+<text x="40" y="21.4" text-anchor="end" class="sax">+2</text>
+<line x1="46" y1="96.5" x2="736" y2="96.5" stroke="#c3d2e0"/>
+<text x="40" y="100.0" text-anchor="end" class="sax">0</text>
+<line x1="46" y1="175.1" x2="736" y2="175.1" stroke="#e4edf5"/>
+<text x="40" y="178.6" text-anchor="end" class="sax">−2</text>
+<text x="6" y="23" class="sax">η (m)</text>
+<line x1="46.0" y1="14" x2="46.0" y2="179" stroke="#e9f1f8"/>
+<text x="46.0" y="193" text-anchor="middle" class="sax">0 天</text>
+<line x1="138.0" y1="14" x2="138.0" y2="179" stroke="#e9f1f8"/>
+<text x="138.0" y="193" text-anchor="middle" class="sax">2 天</text>
+<line x1="230.0" y1="14" x2="230.0" y2="179" stroke="#e9f1f8"/>
+<text x="230.0" y="193" text-anchor="middle" class="sax">4 天</text>
+<line x1="322.0" y1="14" x2="322.0" y2="179" stroke="#e9f1f8"/>
+<text x="322.0" y="193" text-anchor="middle" class="sax">6 天</text>
+<line x1="414.0" y1="14" x2="414.0" y2="179" stroke="#e9f1f8"/>
+<text x="414.0" y="193" text-anchor="middle" class="sax">8 天</text>
+<line x1="506.0" y1="14" x2="506.0" y2="179" stroke="#e9f1f8"/>
+<text x="506.0" y="193" text-anchor="middle" class="sax">10 天</text>
+<line x1="598.0" y1="14" x2="598.0" y2="179" stroke="#e9f1f8"/>
+<text x="598.0" y="193" text-anchor="middle" class="sax">12 天</text>
+<line x1="690.0" y1="14" x2="690.0" y2="179" stroke="#e9f1f8"/>
+<text x="690.0" y="193" text-anchor="middle" class="sax">14 天</text>
+<text x="736" y="204" text-anchor="end" class="sax">t</text>
+<polyline fill="none" stroke="#0b3d91" stroke-width="2.1" points="46.0,24.4 48.9,39.8 51.8,81.8 54.6,130.6 57.5,162.9 60.4,164.2 63.2,136.2 66.1,96.0 69.0,66.1 71.9,61.8 74.8,83.1 77.6,114.4 80.5,134.6 83.4,128.5 86.2,96.7 89.1,55.0 92.0,26.5 94.9,28.2 97.8,61.5 100.6,111.1 103.5,152.8 106.4,167.0 109.2,148.6 112.1,109.9 115.0,73.2 117.9,58.4 120.8,71.8 123.6,103.1 126.5,131.2 129.4,137.1 132.2,114.5 135.1,74.0 138.0,37.3 140.9,25.3 143.8,46.1 146.6,90.5 149.5,136.7 152.4,162.1 155.2,155.5 158.1,122.9 161.0,83.7 163.9,59.8 166.8,63.2 169.6,89.9 172.5,122.1 175.4,138.8 178.2,128.3 181.1,94.4 184.0,54.9 186.9,31.6 189.8,38.3 192.6,72.7 195.5,117.6 198.4,150.7 201.2,156.0 204.1,132.9 207.0,95.7 209.9,65.5 212.8,58.6 215.6,77.2 218.5,108.8 221.4,133.5 224.3,135.6 227.1,112.5 230.0,76.0 232.9,46.1 235.8,39.6 238.6,60.8 241.5,99.0 244.4,134.7 247.2,149.9 250.1,138.0 253.0,107.0 255.9,74.8 258.8,58.9 261.6,67.2 264.5,93.6 267.4,121.8 270.2,135.1 273.1,125.1 276.0,96.9 278.9,66.1 281.8,49.7 284.6,57.0 287.5,84.3 290.4,117.2 293.2,138.5 296.1,137.5 299.0,115.8 301.9,85.8 304.8,63.9 307.6,61.6 310.5,79.2 313.4,106.0 316.2,126.7 319.1,129.8 322.0,113.9 324.9,88.1 327.8,66.9 330.6,62.0 333.5,76.1 336.4,101.2 339.2,123.7 342.1,131.5 345.0,120.4 347.9,96.6 350.8,72.8 353.6,61.5 356.5,68.1 359.4,88.6 362.2,111.9 365.1,125.8 368.0,123.9 370.9,108.1 373.8,88.1 376.6,75.0 379.5,75.8 382.4,89.7 385.2,108.4 388.1,121.0 391.0,120.2 393.9,105.5 396.8,84.1 399.6,66.8 402.5,62.4 405.4,73.0 408.2,93.4 411.1,113.9 414.0,125.0 416.9,122.5 419.8,109.4 422.6,93.5 425.5,83.6 428.4,84.6 431.2,95.0 434.1,108.0 437.0,115.0 439.9,110.7 442.7,95.8 445.6,76.8 448.5,63.0 451.4,61.8 454.2,74.5 457.1,96.0 460.0,117.1 462.9,128.8 465.7,127.0 468.6,114.2 471.5,97.9 474.4,86.9 477.2,86.1 480.1,94.7 483.0,105.9 485.9,111.4 488.8,105.7 491.6,89.5 494.5,70.0 497.4,57.2 500.2,58.6 503.1,75.5 506.0,101.6 508.9,125.7 511.8,137.8 514.6,133.4 517.5,116.2 520.4,96.0 523.2,83.2 526.1,83.4 529.0,94.4 531.9,107.4 534.8,112.1 537.6,102.9 540.5,82.2 543.4,60.0 546.2,48.7 549.1,56.2 552.0,81.4 554.9,114.0 557.8,139.9 560.6,147.6 563.5,135.1 566.4,110.2 569.2,86.6 572.1,76.1 575.0,82.5 577.9,99.4 580.8,113.9 583.6,114.4 586.5,97.3 589.4,69.8 592.2,46.5 595.1,41.5 598.0,60.1 600.9,95.9 603.8,132.9 606.6,154.4 609.5,151.3 612.4,127.1 615.2,95.6 618.1,73.9 621.0,72.1 623.9,88.6 626.8,110.6 629.6,122.0 632.5,112.7 635.4,84.9 638.2,52.6 641.1,34.1 644.0,41.7 646.9,74.5 649.8,118.3 652.6,152.7 655.5,162.0 658.4,143.5 661.2,108.7 664.1,77.1 667.0,65.1 669.9,76.9 672.8,102.7 675.6,124.3 678.5,125.6 681.4,102.5 684.2,65.9 687.1,35.6 690.0,29.6 692.9,54.0 695.8,98.7 698.6,142.7 701.5,165.1 704.4,156.5 707.2,123.4 710.1,85.2 713.0,62.5 715.9,66.3 718.8,91.6 721.6,120.7 724.5,133.6 727.4,119.6 730.2,84.1 733.1,45.6 736.0,26.0"/>
+</svg>
+      <figcaption>图 2　15 天合成潮位：半日潮（M2+S2）与日潮（K1+O1）叠加出大小潮（spring-neap）周期。</figcaption>
+      </figure>
+      <figure>
+      <svg viewBox="0 0 760 214" class="prinsvg" role="img" aria-label="48 小时放大：四条分潮各自可见">
+<rect x="46" y="14" width="690" height="165" fill="#f7fafd" stroke="#d7e2ec"/>
+<line x1="46" y1="17.9" x2="736" y2="17.9" stroke="#e4edf5"/>
+<text x="40" y="21.4" text-anchor="end" class="sax">+2</text>
+<line x1="46" y1="96.5" x2="736" y2="96.5" stroke="#c3d2e0"/>
+<text x="40" y="100.0" text-anchor="end" class="sax">0</text>
+<line x1="46" y1="175.1" x2="736" y2="175.1" stroke="#e4edf5"/>
+<text x="40" y="178.6" text-anchor="end" class="sax">−2</text>
+<text x="6" y="23" class="sax">η (m)</text>
+<line x1="46.0" y1="14" x2="46.0" y2="179" stroke="#e9f1f8"/>
+<text x="46.0" y="193" text-anchor="middle" class="sax">0</text>
+<line x1="218.5" y1="14" x2="218.5" y2="179" stroke="#e9f1f8"/>
+<text x="218.5" y="193" text-anchor="middle" class="sax">12</text>
+<line x1="391.0" y1="14" x2="391.0" y2="179" stroke="#e9f1f8"/>
+<text x="391.0" y="193" text-anchor="middle" class="sax">24</text>
+<line x1="563.5" y1="14" x2="563.5" y2="179" stroke="#e9f1f8"/>
+<text x="563.5" y="193" text-anchor="middle" class="sax">36</text>
+<line x1="736.0" y1="14" x2="736.0" y2="179" stroke="#e9f1f8"/>
+<text x="736.0" y="193" text-anchor="middle" class="sax">48</text>
+<text x="736" y="204" text-anchor="end" class="sax">t</text>
+<polyline fill="none" stroke="#0b62c4" stroke-width="1.15" opacity="0.9" stroke-dasharray="" points="46.0,57.2 53.2,58.5 60.4,62.1 67.6,68.0 74.8,75.7 81.9,84.7 89.1,94.4 96.3,104.3 103.5,113.7 110.7,122.0 117.9,128.6 125.1,133.3 132.2,135.6 139.4,135.4 146.6,132.7 153.8,127.7 161.0,120.8 168.2,112.3 175.4,102.7 182.6,92.8 189.8,83.2 196.9,74.3 204.1,66.9 211.3,61.4 218.5,58.1 225.7,57.2 232.9,58.9 240.1,62.9 247.2,69.1 254.4,77.0 261.6,86.2 268.8,96.0 276.0,105.8 283.2,115.1 290.4,123.2 297.6,129.5 304.8,133.8 311.9,135.7 319.1,135.1 326.3,132.0 333.5,126.7 340.7,119.5 347.9,110.8 355.1,101.2 362.2,91.3 369.4,81.7 376.6,73.1 383.8,65.9 391.0,60.7 398.2,57.8 405.4,57.3 412.6,59.4 419.8,63.8 426.9,70.3 434.1,78.4 441.3,87.7 448.5,97.6 455.7,107.4 462.9,116.5 470.1,124.3 477.2,130.4 484.4,134.3 491.6,135.8 498.8,134.8 506.0,131.3 513.2,125.7 520.4,118.2 527.6,109.3 534.8,99.6 541.9,89.7 549.1,80.2 556.3,71.8 563.5,64.9 570.7,60.1 577.9,57.6 585.1,57.5 592.2,59.9 599.4,64.7 606.6,71.4 613.8,79.8 621.0,89.2 628.2,99.1 635.4,108.9 642.6,117.8 649.8,125.4 656.9,131.1 664.1,134.7 671.3,135.8 678.5,134.4 685.7,130.6 692.9,124.6 700.1,116.9 707.2,107.8 714.4,98.0 721.6,88.2 728.8,78.8 736.0,70.6"/>
+<polyline fill="none" stroke="#00939a" stroke-width="1.15" opacity="0.9" stroke-dasharray="4,2" points="46.0,83.6 53.2,81.7 60.4,80.8 67.6,81.0 74.8,82.3 81.9,84.5 89.1,87.5 96.3,91.1 103.5,95.1 110.7,99.2 117.9,103.1 125.1,106.6 132.2,109.4 139.4,111.3 146.6,112.2 153.8,112.0 161.0,110.7 168.2,108.5 175.4,105.5 182.6,101.9 189.8,97.9 196.9,93.8 204.1,89.9 211.3,86.4 218.5,83.6 225.7,81.7 232.9,80.8 240.1,81.0 247.2,82.3 254.4,84.5 261.6,87.5 268.8,91.1 276.0,95.1 283.2,99.2 290.4,103.1 297.6,106.6 304.8,109.4 311.9,111.3 319.1,112.2 326.3,112.0 333.5,110.7 340.7,108.5 347.9,105.5 355.1,101.9 362.2,97.9 369.4,93.8 376.6,89.9 383.8,86.4 391.0,83.6 398.2,81.7 405.4,80.8 412.6,81.0 419.8,82.3 426.9,84.5 434.1,87.5 441.3,91.1 448.5,95.1 455.7,99.2 462.9,103.1 470.1,106.6 477.2,109.4 484.4,111.3 491.6,112.2 498.8,112.0 506.0,110.7 513.2,108.5 520.4,105.5 527.6,101.9 534.8,97.9 541.9,93.8 549.1,89.9 556.3,86.4 563.5,83.6 570.7,81.7 577.9,80.8 585.1,81.0 592.2,82.3 599.4,84.5 606.6,87.5 613.8,91.1 621.0,95.1 628.2,99.2 635.4,103.1 642.6,106.6 649.8,109.4 656.9,111.3 664.1,112.2 671.3,112.0 678.5,110.7 685.7,108.5 692.9,105.5 700.1,101.9 707.2,97.9 714.4,93.8 721.6,89.9 728.8,86.4 736.0,83.6"/>
+<polyline fill="none" stroke="#c2570b" stroke-width="1.15" opacity="0.9" stroke-dasharray="" points="46.0,86.8 53.2,88.1 60.4,89.6 67.6,91.3 74.8,93.0 81.9,94.7 89.1,96.5 96.3,98.3 103.5,100.1 110.7,101.8 117.9,103.4 125.1,104.9 132.2,106.3 139.4,107.4 146.6,108.4 153.8,109.2 161.0,109.8 168.2,110.1 175.4,110.2 182.6,110.1 189.8,109.8 196.9,109.2 204.1,108.4 211.3,107.3 218.5,106.1 225.7,104.8 232.9,103.3 240.1,101.6 247.2,99.9 254.4,98.2 261.6,96.4 268.8,94.6 276.0,92.8 283.2,91.1 290.4,89.5 297.6,88.0 304.8,86.7 311.9,85.5 319.1,84.5 326.3,83.7 333.5,83.2 340.7,82.8 347.9,82.8 355.1,82.9 362.2,83.3 369.4,83.9 376.6,84.7 383.8,85.7 391.0,86.9 398.2,88.3 405.4,89.8 412.6,91.5 419.8,93.2 426.9,95.0 434.1,96.8 441.3,98.6 448.5,100.3 455.7,102.0 462.9,103.6 470.1,105.1 477.2,106.4 484.4,107.6 491.6,108.6 498.8,109.3 506.0,109.9 513.2,110.2 520.4,110.2 527.6,110.1 534.8,109.7 541.9,109.1 549.1,108.2 556.3,107.2 563.5,106.0 570.7,104.6 577.9,103.1 585.1,101.4 592.2,99.7 599.4,97.9 606.6,96.1 613.8,94.3 621.0,92.6 628.2,90.9 635.4,89.3 642.6,87.8 649.8,86.5 656.9,85.3 664.1,84.4 671.3,83.6 678.5,83.1 685.7,82.8 692.9,82.8 700.1,82.9 707.2,83.3 714.4,84.0 721.6,84.8 728.8,85.9 736.0,87.1"/>
+<polyline fill="none" stroke="#7a3fa8" stroke-width="1.15" opacity="0.9" stroke-dasharray="4,2" points="46.0,86.3 53.2,87.1 60.4,88.0 67.6,89.1 74.8,90.2 81.9,91.5 89.1,92.8 96.3,94.2 103.5,95.6 110.7,97.1 117.9,98.5 125.1,99.9 132.2,101.2 139.4,102.5 146.6,103.7 153.8,104.8 161.0,105.7 168.2,106.6 175.4,107.2 182.6,107.7 189.8,108.1 196.9,108.3 204.1,108.3 211.3,108.1 218.5,107.8 225.7,107.2 232.9,106.6 240.1,105.8 247.2,104.8 254.4,103.7 261.6,102.5 268.8,101.3 276.0,99.9 283.2,98.5 290.4,97.1 297.6,95.7 304.8,94.3 311.9,92.9 319.1,91.5 326.3,90.3 333.5,89.1 340.7,88.0 347.9,87.1 355.1,86.3 362.2,85.7 369.4,85.2 376.6,84.9 383.8,84.7 391.0,84.8 398.2,85.0 405.4,85.3 412.6,85.9 419.8,86.6 426.9,87.4 434.1,88.4 441.3,89.5 448.5,90.7 455.7,92.0 462.9,93.3 470.1,94.7 477.2,96.1 484.4,97.6 491.6,99.0 498.8,100.4 506.0,101.7 513.2,102.9 520.4,104.1 527.6,105.1 534.8,106.0 541.9,106.8 549.1,107.4 556.3,107.9 563.5,108.2 570.7,108.3 577.9,108.2 585.1,108.0 592.2,107.6 599.4,107.0 606.6,106.3 613.8,105.4 621.0,104.4 628.2,103.3 635.4,102.1 642.6,100.8 649.8,99.4 656.9,98.0 664.1,96.6 671.3,95.2 678.5,93.7 685.7,92.4 692.9,91.1 700.1,89.8 707.2,88.7 714.4,87.7 721.6,86.8 728.8,86.1 736.0,85.5"/>
+<polyline fill="none" stroke="#0b3d91" stroke-width="2.1" points="46.0,24.4 53.2,25.9 60.4,31.1 67.6,39.8 74.8,51.6 81.9,65.8 89.1,81.8 96.3,98.5 103.5,115.0 110.7,130.6 117.9,144.2 125.1,155.2 132.2,162.9 139.4,167.1 146.6,167.5 153.8,164.2 161.0,157.5 168.2,148.0 175.4,136.2 182.6,123.1 189.8,109.4 196.9,96.0 204.1,83.9 211.3,73.7 218.5,66.1 225.7,61.5 232.9,60.1 240.1,61.8 247.2,66.6 254.4,73.9 261.6,83.1 268.8,93.4 276.0,104.2 283.2,114.4 290.4,123.4 297.6,130.3 304.8,134.6 311.9,135.8 319.1,133.8 326.3,128.5 333.5,120.3 340.7,109.4 347.9,96.7 355.1,82.8 362.2,68.6 369.4,55.0 376.6,43.0 383.8,33.3 391.0,26.5 398.2,23.3 405.4,23.9 412.6,28.2 419.8,36.3 426.9,47.6 434.1,61.5 441.3,77.4 448.5,94.2 455.7,111.1 462.9,127.0 470.1,141.2 477.2,152.8 484.4,161.2 491.6,166.0 498.8,167.0 506.0,164.2 513.2,157.9 520.4,148.6 527.6,136.9 534.8,123.7 541.9,109.9 549.1,96.3 556.3,83.8 563.5,73.2 570.7,65.2 577.9,60.2 585.1,58.4 592.2,60.0 599.4,64.6 606.6,71.8 613.8,81.2 621.0,91.9 628.2,103.1 635.4,113.9 642.6,123.5 649.8,131.2 656.9,136.3 664.1,138.3 671.3,137.1 678.5,132.5 685.7,124.8 692.9,114.5 700.1,102.0 707.2,88.2 714.4,74.0 721.6,60.2 728.8,47.7 736.0,37.3"/>
+</svg>
+      <figcaption>图 3　放大到 48 h：四条分潮各自一条曲线 —— 蓝 M2（12.42 h）、青 S2（12.00 h）、
+        橙 K1（23.93 h，虚线）、紫 O1（25.82 h，虚线），深蓝粗线是它们的合成。</figcaption>
+      </figure>
+
+      <h3>1.4 当前算例参数</h3>
+      <table>
+        <tr><th>参数</th><th>小域场景</th><th>扩大域场景</th></tr>
+        <tr><td>网格</td><td>200 × 124，均匀 0.01°</td><td>299 × 197，内区 0.01°、外海几何加粗到 0.10°</td></tr>
+        <tr><td>时间步长 / 子步</td><td>Δt = 30 s，CFL 保护子步 1~2</td><td>Δt = 30 s，CFL 保护子步 1~2</td></tr>
+        <tr><td>动量方程项</td><td>重力波 + 底摩擦 + 科氏力 + <b>对流</b> + <b>涡粘</b> + <b>风应力</b></td>
+            <td>同左</td></tr>
+        <tr><td>水平涡粘 ν</td><td>0.1 m²/s</td><td>0.1 m²/s</td></tr>
+        <tr><td>底摩擦</td><td>Manning 线性化 n = 0.025，U_ref = 0.5 m/s</td><td>Manning 线性化 n = 0.025，U_ref = 0.5 m/s</td></tr>
+        <tr><td>科氏力</td><td>关（域跨度 1.24°）</td><td>开（域跨度 7.03°）</td></tr>
+        <tr><td>驱动分潮</td><td>4 个（M2/S2/K1/O1）</td><td>32 个（Delft 天文潮边界）</td></tr>
+        <tr><td>风场</td><td colspan="2">2026 Noul；Holland(1980) → spiderweb 60×36（页面）/ 200×90（Delft 用）；
+            半径 600 km，12 个 3 小时时层</td></tr>
+        <tr><td>风暴潮模式</td><td colspan="2">纯天文潮 / 天文潮+风暴增水（增水 = 总水位 − 同起算的纯天文潮）/ 仅风场增水</td></tr>
+      </table>
+
+      <h1>2 · 与开源 Delft3D 对比</h1>
+      <table>
+        <tr><th>项目</th><th>本 Demo</th><th>Delft3D 开源版</th><th>影响</th></tr>
+        <tr><td>体积守恒</td><td>保留</td><td>保留</td><td>—</td></tr>
+        <tr><td>动量方程</td><td>保留对流项（一阶迎风）+ 水平涡粘</td><td>完整 N-S + 湍流闭合</td><td>强流 / 河口射流仍有偏差</td></tr>
+        <tr><td>底摩擦</td><td>Manning 线性化</td><td>Manning / Chézy 完整</td><td>浅水衰减略偏</td></tr>
+        <tr><td>科氏力</td><td>保留</td><td>保留</td><td>—</td></tr>
+        <tr><td>风应力</td><td>保留（ρ_air·C_d·|V|V，spiderweb 风场）</td><td>保留，且可与 ERA5 等背景风叠加</td><td>无背景风，只有台风本体</td></tr>
+        <tr><td>干湿节点</td><td>未做</td><td>支持</td><td>潮滩淹没不准</td></tr>
+        <tr><td>多分潮边界</td><td>仅 4 主分潮（扩大域 32 个）</td><td>全分潮 + 节点因子 f/u</td><td>长期相位可能偏移</td></tr>
+        <tr><td>盐度 / 温度 / 波浪</td><td>无</td><td>可耦合</td><td>要算波生增水就得再加 SWAN</td></tr>
+        <tr><td>河网径流</td><td>无</td><td>支持</td><td>西侧上游流量未驱动</td></tr>
+      </table>
+
+      <h1>3 · 后续可加（按对本结果的影响排序）</h1>
+      <table>
+        <tr><th>优先级</th><th>要加的东西</th><th>为什么排这个位置</th></tr>
+        <tr><td><b>P0</b></td><td>干湿节点处理（潮滩）</td>
+          <td>潮间带现在一律按湿格算，涨落潮时潮滩的蓄水/排水量被算错，
+            是浅水区潮差与相位偏差的主要来源。</td></tr>
+        <tr><td><b>P1</b></td><td>完整 f/u 节点因子与迟角基准统一</td>
+          <td>扩大域用 Delft 天文潮边界后，逐时曲线 r ≈ 0.98，但整体还差一个 ≈ 80 min 的一致时移，
+            属于相位基准 / 节点因子口径问题，修好就能直接对上。</td></tr>
+        <tr><td><b>P2</b></td><td>西侧河口径流边界 + 河网分流</td>
+          <td>西侧（珠江上游）目前是闭合边界，没有径流，枯/汛期的水位基线会偏。</td></tr>
+        <tr><td><b>P3</b></td><td>湍流闭合（k-ε）与背景风场</td>
+          <td>水平涡粘已加（ν=0.1 m²/s，常数）；要做涡粘随流场变化就得加 k-ε。
+            另外现在只有台风本体风，没有 ERA5 那类背景风可以叠加。</td></tr>
+        <tr><td><b>P4</b></td><td>风应力与波浪耦合（风暴潮增水）</td>
+          <td>只在天文潮之外的风暴潮过程才需要，纯天文潮算例用不上。</td></tr>
+      </table>
+
+      <h1>4 · 为什么西侧相位更延迟</h1>
+      <p>潮波是浅水长波，传播速度 <code>c = √(g·H)</code> 只取决于水深。从外海往西进入河口：</p>
+      <ol>
+        <li><b>水深变浅 → 波速下降</b>：外海 H ≈ 50–110 m 时 c ≈ 22–33 m/s；进入河口 H 降到 5–15 m，
+          c 只剩 7–12 m/s，同样的距离要走更久，相位自然落后更多。</li>
+        <li><b>传播路径更长</b>：西侧是内河口，从开边界到那里的距离本身就比东侧外海长几百公里。</li>
+        <li><b>底摩擦耗散</b>：线性化的阻力系数 <code>r/H ∝ 1/H</code>（Manning 下是 <code>1/H<sup>4/3</sup></code>），
+          浅水处衰减更快，振幅被压低 —— 相位与振幅一起偏。</li>
+      </ol>
+      <figure>
+      <svg viewBox="0 0 620 210" class="prinsvg" role="img" aria-label="浅水波速随水深变浅而降低，西侧相位更延迟">
+<polygon points="70,70 70,106 78,107 87,108 95,109 104,109 112,110 121,111 129,112 138,113 146,114 155,114 163,115 172,116 180,117 189,118 197,119 206,119 214,120 223,121 231,122 239,123 248,124 256,124 265,125 273,126 282,127 290,128 299,129 307,129 316,130 324,131 333,132 341,133 350,134 358,135 367,135 375,136 384,137 392,138 401,139 409,140 417,140 426,141 434,142 443,143 451,144 460,145 468,145 477,146 485,147 494,148 502,149 511,150 519,150 528,151 536,152 545,153 553,154 562,155 570,156 570,70" fill="#cfe4f5" stroke="none"/>
+<polyline points="70,106 78,107 87,108 95,109 104,109 112,110 121,111 129,112 138,113 146,114 155,114 163,115 172,116 180,117 189,118 197,119 206,119 214,120 223,121 231,122 239,123 248,124 256,124 265,125 273,126 282,127 290,128 299,129 307,129 316,130 324,131 333,132 341,133 350,134 358,135 367,135 375,136 384,137 392,138 401,139 409,140 417,140 426,141 434,142 443,143 451,144 460,145 468,145 477,146 485,147 494,148 502,149 511,150 519,150 528,151 536,152 545,153 553,154 562,155 570,156" fill="none" stroke="#8a6b4a" stroke-width="2.5"/>
+<line x1="70" y1="70" x2="570" y2="70" stroke="#0b62c4" stroke-width="1.6"/>
+<text x="524" y="64" class="sax" fill="#0b62c4">自由面</text>
+<line x1="70" y1="70" x2="70" y2="106" stroke="#e03c31" stroke-width="1.4" stroke-dasharray="4,3"/>
+<line x1="184" y1="70" x2="184" y2="117" stroke="#e03c31" stroke-width="1.4" stroke-dasharray="4,3"/>
+<line x1="290" y1="70" x2="290" y2="128" stroke="#e03c31" stroke-width="1.4" stroke-dasharray="4,3"/>
+<line x1="391" y1="70" x2="391" y2="138" stroke="#e03c31" stroke-width="1.4" stroke-dasharray="4,3"/>
+<line x1="484" y1="70" x2="484" y2="147" stroke="#e03c31" stroke-width="1.4" stroke-dasharray="4,3"/>
+<line x1="570" y1="70" x2="570" y2="156" stroke="#e03c31" stroke-width="1.4" stroke-dasharray="4,3"/>
+<text x="127" y="127" class="sax" fill="#e03c31" text-anchor="middle">间距 ∝ √(gH)</text>
+<text x="527" y="167" class="sax" fill="#e03c31" text-anchor="middle">间距更大</text>
+<text x="150" y="196" class="sax" text-anchor="middle">西（河口/上游）· 水浅</text>
+<text x="490" y="196" class="sax" text-anchor="middle">东（外海）· 水深</text>
+<text x="8" y="20" class="sax">← 同一潮波从东往西传：越往西越浅 → c=√(gH) 越小 → 相位越落后</text>
+<text x="8" y="38" class="sax">← 再叠加底摩擦（∝ 1/H，浅水衰减更快）+ 传播路径长 → 西侧迟角更大</text>
+</svg>
+      <figcaption>图 4　示意图（非等比例）：波峰间距 ∝ √(gH)，越往西越浅 → 间距越小 → 相位累积更慢。</figcaption>
+      </figure>
+      <p style="color:#5a6b7d;font-size:12px">一句话：西侧迟角大是浅水波的正常物理现象，不是数值误差；
+        真正要修的是那个"整体 ≈ 80 min 的一致偏移"（见第 3 节 P1）。</p>
+
+    </div>
+  </div>
+</div>
+
+<!-- 四分潮拆解子视图 -->
+<div id="modal">
+  <div id="modalBox">
+    <h2 id="modalTitle">分潮拆解</h2>
+    <div class="sub" id="modalSub"></div>
+    <canvas id="decompChart"></canvas>
+    <div id="modalFoot">
+      <div class="note" id="modalNote"></div>
+      <button id="btnReplay">重播生长动画</button>
+      <button id="btnCloseModal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script src="loader.js"></script>
+<script src="tytrack.js"></script>
+<script src="sim.js"></script>
+<script src="render.js"></script>
+<script src="charts.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
